@@ -789,7 +789,8 @@ fn render(f: &mut ratatui::Frame, state: &InitState) {
     f.render_widget(status, chunks[2]);
 }
 
-fn mask(key: &str) -> String {
+/// Замаскировать секрет для отображения (первые/последние 3 символа).
+pub fn mask(key: &str) -> String {
     if key.len() <= 6 {
         "*".repeat(key.len())
     } else {

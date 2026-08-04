@@ -75,10 +75,11 @@ enum Command {
         #[arg(long)]
         force: bool,
     },
-    /// Управление провайдерами: список, переключение, добавление, удаление.
+    /// Управление провайдерами. Без подкоманды — интерактивный TUI-менеджер
+    /// (список, модели, редактирование, удаление, добавление).
     Provider {
         #[command(subcommand)]
-        action: ProviderCmd,
+        action: Option<ProviderCmd>,
     },
 }
 
@@ -94,10 +95,25 @@ enum ProviderCmd {
     },
     /// Запустить init-мастер для добавления нового провайдера.
     Add,
-    /// Удалить провайдер из конфига.
+    /// Удалить провайдер из конфига (вместе с API-ключом из secrets).
     Remove {
         /// Имя провайдера (endpoint name).
         name: String,
+    },
+    /// Показать модели провайдера: для openai_compat — live с API
+    /// (GET {base_url}/models), для остальных — список из конфига.
+    Models {
+        /// Имя провайдера (endpoint name).
+        name: String,
+        /// Сохранить полученный live-список в конфиг (ep.models).
+        #[arg(long)]
+        save: bool,
+    },
+    /// Редактировать провайдера (интерактивный мастер: url, ключ, модели).
+    /// Без имени — выбор из списка.
+    Edit {
+        /// Имя провайдера (endpoint name).
+        name: Option<String>,
     },
 }
 
@@ -231,23 +247,20 @@ fn main() -> Result<()> {
             }
             Some(Command::Upgrade { check, force }) => run_upgrade(check, force).await,
             Some(Command::Provider { action }) => match action {
-                ProviderCmd::List => {
+                // Без подкоманды — интерактивный TUI-менеджер провайдеров.
+                None => vpsagent_tui::run_provider(config, None).await,
+                Some(ProviderCmd::List) => {
                     let eps = config.list_endpoints();
                     if eps.is_empty() {
                         eprintln!("нет настроенных провайдеров. Используйте: vpsagent init");
                     } else {
-                        println!("{:<24} {:<18} {:<40} {}", "name", "kind", "url", "models");
+                        println!("{:<24} {:<18} {:<40} models", "name", "kind", "url");
                         println!("{}", "-".repeat(100));
                         for e in eps {
-                            let kind = match e.kind {
-                                vpsagent_core::EndpointKind::OpenaiCompat => "openai_compat",
-                                vpsagent_core::EndpointKind::OpenaiResponses => "openai_responses",
-                                vpsagent_core::EndpointKind::Anthropic => "anthropic",
-                            };
                             println!(
                                 "{:<24} {:<18} {:<40} {}",
                                 e.name,
-                                kind,
+                                vpsagent_tui::kind_label(e.kind),
                                 e.base_url,
                                 e.models.join(", ")
                             );
@@ -256,12 +269,12 @@ fn main() -> Result<()> {
                     eprintln!("\nмодель по умолчанию: {}", config.default_model);
                     Ok(())
                 }
-                ProviderCmd::Use { model } => {
+                Some(ProviderCmd::Use { model }) => {
                     config.set_default_model(&model)?;
                     eprintln!("модель по умолчанию: {model}");
                     Ok(())
                 }
-                ProviderCmd::Add => {
+                Some(ProviderCmd::Add) => {
                     let cfg = vpsagent_tui::run_init().await?;
                     eprintln!(
                         "провайдер добавлен. Конфиг: {}",
@@ -269,10 +282,24 @@ fn main() -> Result<()> {
                     );
                     Ok(())
                 }
-                ProviderCmd::Remove { name } => {
+                Some(ProviderCmd::Remove { name }) => {
+                    let key_ref = config
+                        .list_endpoints()
+                        .iter()
+                        .find(|e| e.name == name)
+                        .map(|e| e.api_key_ref.clone());
                     config.remove_endpoint(&name)?;
-                    eprintln!("провайдер '{name}' удалён");
+                    if let Some(kr) = key_ref {
+                        config.remove_secret(&kr)?;
+                    }
+                    eprintln!("провайдер '{name}' удалён (вместе с API-ключом)");
                     Ok(())
+                }
+                Some(ProviderCmd::Models { name, save }) => {
+                    provider_models(&mut config, &name, save).await
+                }
+                Some(ProviderCmd::Edit { name }) => {
+                    vpsagent_tui::run_provider(config, Some(name.as_deref().unwrap_or(""))).await
                 }
             },
         }
@@ -379,6 +406,72 @@ fn run_daemon_sync(
             .await
             .map_err(|e| anyhow::anyhow!(e.to_string()))
     })
+}
+
+/// `vpsagent provider models <name>` — показать модели провайдера.
+///
+/// Для openai_compat — live-запрос GET {base_url}/models (таймаут 10 с); при
+/// сбое/для остальных типов — список из конфига. `--save` сохраняет успешный
+/// live-список в конфиг вместо текущего ep.models.
+async fn provider_models(config: &mut Config, name: &str, save: bool) -> Result<()> {
+    let ep = config
+        .list_endpoints()
+        .iter()
+        .find(|e| e.name == name)
+        .ok_or_else(|| anyhow::anyhow!("провайдер '{name}' не найден"))?
+        .clone();
+
+    let live = if ep.kind == vpsagent_core::EndpointKind::OpenaiCompat {
+        match vpsagent_tui::fetch_live_models(config, &ep).await {
+            Ok(models) if !models.is_empty() => Some(models),
+            Ok(_) => {
+                eprintln!("[warn] API вернул пустой список — показываю модели из конфига");
+                None
+            }
+            Err(e) => {
+                eprintln!("[warn] live-запрос не удался: {e} — показываю модели из конфига");
+                None
+            }
+        }
+    } else {
+        eprintln!(
+            "[info] live-запрос поддерживается только для openai_compat (у '{name}' — {}) — модели из конфига",
+            vpsagent_tui::kind_label(ep.kind)
+        );
+        None
+    };
+
+    match live {
+        Some(models) => {
+            eprintln!(
+                "'{}' — {} моделей (live, {}/models):",
+                name,
+                models.len(),
+                ep.base_url
+            );
+            for m in &models {
+                println!("{m}");
+            }
+            if save {
+                let ep_mut = config
+                    .endpoint_mut(name)
+                    .ok_or_else(|| anyhow::anyhow!("провайдер '{name}' не найден"))?;
+                ep_mut.models = models;
+                config.save()?;
+                eprintln!("список сохранён в конфиг");
+            }
+        }
+        None => {
+            eprintln!("'{}' — модели из конфига:", name);
+            for m in &ep.models {
+                println!("{m}");
+            }
+            if save {
+                eprintln!("[warn] --save: нет live-данных, конфиг не изменён");
+            }
+        }
+    }
+    Ok(())
 }
 
 /// `vpsagent daemon stop` (FR-006): подключиться к сокету, послать DaemonStop.

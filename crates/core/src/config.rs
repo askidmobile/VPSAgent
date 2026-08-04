@@ -226,6 +226,27 @@ impl Config {
     pub fn list_endpoints(&self) -> &[ModelEndpoint] {
         &self.endpoints
     }
+
+    /// Мутабельный доступ к endpoint по имени (для `vpsagent provider edit`).
+    pub fn endpoint_mut(&mut self, name: &str) -> Option<&mut ModelEndpoint> {
+        self.endpoints.iter_mut().find(|e| e.name == name)
+    }
+
+    /// Удалить секрет по ключу из secrets.toml (0600 сохраняется).
+    /// Отсутствие файла/ключа — не ошибка (idempotent).
+    pub fn remove_secret(&self, key_ref: &str) -> anyhow::Result<()> {
+        let path = self.paths.data_dir.join("secrets.toml");
+        let raw = match std::fs::read_to_string(&path) {
+            Ok(r) => r,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+            Err(e) => return Err(e.into()),
+        };
+        let mut secrets: std::collections::HashMap<String, String> = toml::from_str(&raw)?;
+        if secrets.remove(key_ref).is_some() {
+            self.save_secrets(&secrets)?;
+        }
+        Ok(())
+    }
 }
 
 impl Paths {

@@ -5,10 +5,12 @@
 
 pub mod app;
 pub mod init;
+pub mod provider;
 pub mod registry;
 pub mod ui;
 
 pub use init::run_init;
+pub use provider::{fetch_live_models, kind_label, run as run_provider};
 pub use registry::{endpoint_kind, load_registry, provider_category, Category, RegistryProvider};
 
 use std::io::stdout;

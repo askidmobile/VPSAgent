@@ -218,7 +218,11 @@ impl SubagentManager {
                 let mut hist = fork_context;
                 while let Some(last) = hist.last() {
                     if last.role == vpsagent_core::Role::Assistant {
-                        if last.content.iter().any(|b| matches!(b, vpsagent_core::ContentBlock::ToolUse { .. })) {
+                        if last
+                            .content
+                            .iter()
+                            .any(|b| matches!(b, vpsagent_core::ContentBlock::ToolUse { .. }))
+                        {
                             hist.pop();
                         } else {
                             break;

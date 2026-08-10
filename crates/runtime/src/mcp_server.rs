@@ -15,15 +15,19 @@ use vpsagent_core::Id;
 
 /// Список инструментов, которые VPSAgent предоставляет наружу как MCP-сервер.
 pub const EXPOSED_TOOLS: &[&str] = &[
-    "read", "write", "edit", "multi_edit", "apply_patch", "ls", "shell", "grep", "web_fetch",
+    "read",
+    "write",
+    "edit",
+    "multi_edit",
+    "apply_patch",
+    "ls",
+    "shell",
+    "grep",
+    "web_fetch",
 ];
 
 /// Обработка одного MCP сообщения.
-pub async fn handle_mcp_message(
-    req: &Value,
-    tools: &Registry,
-    ctx: &ToolContext,
-) -> Option<Value> {
+pub async fn handle_mcp_message(req: &Value, tools: &Registry, ctx: &ToolContext) -> Option<Value> {
     let method = req.get("method").and_then(|m| m.as_str()).unwrap_or("");
     match method {
         "initialize" => Some(json!({

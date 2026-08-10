@@ -117,7 +117,12 @@ mod tests {
     #[test]
     fn test_classify_spawn_new() {
         let route = classify("/new проверить интеграцию", &[]);
-        assert_eq!(route, Route::SpawnNew { task: "проверить интеграцию".into() });
+        assert_eq!(
+            route,
+            Route::SpawnNew {
+                task: "проверить интеграцию".into()
+            }
+        );
     }
 
     #[test]

@@ -61,4 +61,17 @@ pub const MIGRATIONS: &[&str] = &[
     // заменяем уникальным (миграции идемпотентны).
     "DROP INDEX IF EXISTS idx_events_session_seq",
     "CREATE UNIQUE INDEX IF NOT EXISTS ux_events_session_seq ON events(session_id, seq)",
+    // 5. ab_results (сохранение результатов A/B прогонов для роутера моделей)
+    "CREATE TABLE IF NOT EXISTS ab_results (
+        id TEXT PRIMARY KEY,
+        task TEXT NOT NULL,
+        agent_name TEXT NOT NULL,
+        model TEXT NOT NULL,
+        status TEXT NOT NULL,
+        elapsed_secs REAL NOT NULL,
+        tokens_input INTEGER NOT NULL,
+        tokens_output INTEGER NOT NULL,
+        verdict TEXT NOT NULL,
+        created_at TEXT NOT NULL
+    )",
 ];

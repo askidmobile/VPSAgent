@@ -239,3 +239,67 @@ async fn rpc_message_send_error_surfaced() {
     let _ = std::fs::remove_file(&socket);
     let _ = std::fs::remove_file(&db);
 }
+
+#[tokio::test]
+async fn rpc_user_input_answer_delivery() {
+    let socket = tmp_socket_path();
+    let db = tmp_db_path();
+    let _ = std::fs::remove_file(&socket);
+
+    let mut config = Config::default();
+    config.paths.socket = socket.clone();
+    config.paths.db = db.clone();
+    let config = std::sync::Arc::new(config);
+
+    let storage = Storage::open(&config.paths.db).await.unwrap();
+    let bus = EventBus::new();
+    let manager = SessionManager::new(storage.clone(), config.clone(), bus.clone());
+
+    let req_id = "test_request_123";
+    let rx = manager.pending_requests().register(req_id);
+
+    let shutdown = tokio_util::sync::CancellationToken::new();
+    let server = Arc::new(RpcServer::new(
+        manager,
+        storage,
+        bus,
+        std::process::id(),
+        shutdown,
+    ));
+    let socket_clone = socket.clone();
+    let server_handle = tokio::spawn(async move { server.serve(&socket_clone).await });
+    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+
+    use vpsagent_daemon::RpcClient;
+    let client = RpcClient::connect(&socket).await.unwrap();
+
+    let resp = client
+        .request(
+            &Request::UserInputAnswer {
+                request_id: req_id.to_string(),
+                session_id: vpsagent_core::Id::nil(),
+                choice_index: None,
+                text: Some("Да, продолжай".into()),
+            },
+            &mut |_| {},
+        )
+        .await
+        .unwrap();
+
+    assert!(matches!(resp, Response::Ok));
+
+    let delivered = tokio::time::timeout(std::time::Duration::from_secs(1), rx)
+        .await
+        .unwrap()
+        .unwrap();
+
+    if let vpsagent_runtime::pending::Answer::Text(ans) = delivered {
+        assert_eq!(ans, "Да, продолжай");
+    } else {
+        panic!("ожидался текстовый ответ");
+    }
+
+    server_handle.abort();
+    let _ = std::fs::remove_file(&socket);
+    let _ = std::fs::remove_file(&db);
+}

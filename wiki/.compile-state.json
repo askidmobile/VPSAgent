@@ -1,0 +1,9 @@
+{
+  "last_compiled": "2026-08-06",
+  "mode": "codebase",
+  "name": "vpsagent",
+  "topics": ["vpsagent-cli","core","daemon","runtime","tools","providers","storage","tui","tests","specs-and-research"],
+  "concepts": ["daemon-first-architecture","json-rpc-event-protocol","codex-rs-borrowing"],
+  "source_locations": ["README.md","BRIEF.md","Cargo.toml","crates/vpsagent/","crates/core/","crates/daemon/","crates/runtime/","crates/providers/","crates/storage/","crates/tui/","crates/tests/","docs/specs/","docs/plans/","docs/research/","research/codex/"],
+  "total_sources_scanned": 60
+}

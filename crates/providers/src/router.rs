@@ -88,3 +88,60 @@ impl Router {
         self.rules.sort_by_key(|b| std::cmp::Reverse(b.priority));
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_router_rule_matching_and_priority() {
+        let rule1 = RouteRule {
+            pattern: "review".into(),
+            endpoint: "anthropic".into(),
+            model: "claude-3-5-sonnet".into(),
+            priority: 10,
+            source: "manual".into(),
+        };
+        let rule2 = RouteRule {
+            pattern: "code".into(),
+            endpoint: "openai".into(),
+            model: "gpt-4o".into(),
+            priority: 20,
+            source: "manual".into(),
+        };
+
+        let router = Router {
+            rules: vec![rule1, rule2],
+            default_endpoint: "default_ep".into(),
+            default_model: "default_model".into(),
+        };
+
+        let profile = TaskProfile {
+            keywords: vec!["code review".into()],
+            flags: vec![],
+        };
+
+        // Совпадают оба правила, но rule2 имеет больший приоритет (20 > 10)
+        let (ep, model) = router.resolve(&profile);
+        assert_eq!(ep, "openai");
+        assert_eq!(model, "gpt-4o");
+
+        // Если ключевое слово совпадает только с rule1
+        let profile_review = TaskProfile {
+            keywords: vec!["review".into()],
+            flags: vec![],
+        };
+        let (ep2, model2) = router.resolve(&profile_review);
+        assert_eq!(ep2, "anthropic");
+        assert_eq!(model2, "claude-3-5-sonnet");
+
+        // Если не совпало ничего — берется дефолт
+        let profile_empty = TaskProfile {
+            keywords: vec!["other".into()],
+            flags: vec![],
+        };
+        let (ep_def, model_def) = router.resolve(&profile_empty);
+        assert_eq!(ep_def, "default_ep");
+        assert_eq!(model_def, "default_model");
+    }
+}

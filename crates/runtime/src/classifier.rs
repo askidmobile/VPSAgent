@@ -101,3 +101,30 @@ pub fn as_user_message(text: &str) -> (String, Role) {
 // Используем типы для ясности API.
 #[allow(dead_code)]
 fn _ensure(_: &str, _: &Role) {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_is_multiplex_command() {
+        assert!(is_multiplex_command("/new задача"));
+        assert!(is_multiplex_command("/tell sub_agent привет"));
+        assert!(is_multiplex_command("/steer подправить курс"));
+        assert!(!is_multiplex_command("обычное сообщение"));
+    }
+
+    #[test]
+    fn test_classify_spawn_new() {
+        let route = classify("/new проверить интеграцию", &[]);
+        assert_eq!(route, Route::SpawnNew { task: "проверить интеграцию".into() });
+    }
+
+    #[test]
+    fn test_classify_to_agent_by_uuid() {
+        let id = Id::new_v4();
+        let cmd = format!("/tell {} привет", id);
+        let route = classify(&cmd, &[]);
+        assert_eq!(route, Route::ToAgent(id));
+    }
+}

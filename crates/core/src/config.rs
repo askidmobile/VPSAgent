@@ -45,6 +45,12 @@ pub struct ModelEndpoint {
     pub api_key_ref: String,
     /// Список доступных моделей (для валидации и UI).
     pub models: Vec<String>,
+    /// Максимальный размер генерации (токены).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_tokens: Option<u32>,
+    /// Бюджет размышлений (thinking/reasoning tokens).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thinking_budget: Option<u32>,
 }
 
 /// Корень конфигурации.
@@ -100,6 +106,8 @@ impl Default for Config {
                 base_url: "https://api.openai.com/v1".into(),
                 api_key_ref: "openai".into(),
                 models: vec!["gpt-4o".into(), "gpt-4o-mini".into()],
+                max_tokens: None,
+                thinking_budget: None,
             }],
             default_model: "gpt-4o-mini".into(),
             permission_mode: PermissionMode::Default,
@@ -338,6 +346,8 @@ mod tests {
             base_url: "https://api.moonshot.ai/v1".into(),
             api_key_ref: "kimi".into(),
             models: vec!["kimi-k2".into()],
+            max_tokens: None,
+            thinking_budget: None,
         };
         config.endpoints.push(custom);
 

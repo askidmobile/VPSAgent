@@ -943,6 +943,8 @@ mod tests {
             base_url: "http://localhost:8000/v1".into(),
             api_key_ref: "test".into(),
             models: vec!["m1".into(), "m2".into()],
+            max_tokens: None,
+            thinking_budget: None,
         }
     }
 

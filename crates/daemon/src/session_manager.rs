@@ -72,6 +72,11 @@ impl SessionManager {
         &self.pending
     }
 
+    /// Реестр ожидающих ответов ask_user (для UserInputAnswer из RPC).
+    pub fn pending_requests(&self) -> &vpsagent_runtime::pending::PendingRequests {
+        &self.pending_requests
+    }
+
     /// Мьютекс сессии для атомарного find-or-spawn / restart (H5/H15).
     async fn session_lock(&self, session_id: Id) -> Arc<Mutex<()>> {
         let mut locks = self.spawn_locks.lock().await;

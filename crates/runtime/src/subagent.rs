@@ -214,9 +214,23 @@ impl SubagentManager {
             cancel: cancel.clone(),
             permissions,
             subagents: self.clone(),
-            // fork-контекст передаём через отдельный механизм.
-            // Пока в Фазе 2 — субагент стартует с пустой историей + task-сообщение.
-            initial_history: if fork { fork_context } else { vec![] },
+            initial_history: if fork {
+                let mut hist = fork_context;
+                while let Some(last) = hist.last() {
+                    if last.role == vpsagent_core::Role::Assistant {
+                        if last.content.iter().any(|b| matches!(b, vpsagent_core::ContentBlock::ToolUse { .. })) {
+                            hist.pop();
+                        } else {
+                            break;
+                        }
+                    } else {
+                        break;
+                    }
+                }
+                hist
+            } else {
+                vec![]
+            },
             def_prompt: Some(def.prompt.clone()),
             allowed_tools: if def.tools.is_empty() {
                 None

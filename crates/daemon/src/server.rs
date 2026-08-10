@@ -199,11 +199,9 @@ impl RpcServer {
                     message: e.to_string(),
                 },
             },
-            // TODO(daemon-агент): использовать last_seq от клиента для инкрементального
-            // replay (сейчас всегда полный replay с 0).
             Request::SessionAttach {
                 session_id,
-                last_seq: _,
+                last_seq,
             } => {
                 let messages = self
                     .storage
@@ -215,10 +213,10 @@ impl RpcServer {
                     .list_agents(session_id)
                     .await
                     .unwrap_or_default();
-                let last_seq = 0;
+                let client_last_seq = last_seq.unwrap_or(0);
                 let (replay, rx) = match self
                     .bus
-                    .subscribe(&self.storage, session_id, last_seq)
+                    .subscribe(&self.storage, session_id, client_last_seq)
                     .await
                 {
                     Ok(v) => v,
@@ -232,6 +230,7 @@ impl RpcServer {
                 let writer = writer.clone();
                 let storage = self.storage.clone();
                 tokio::spawn(async move {
+                    tokio::time::sleep(std::time::Duration::from_millis(5)).await;
                     // Отправить событие клиенту; false — соединение закрыто.
                     async fn send_ev(
                         writer: &Arc<Mutex<tokio::net::unix::OwnedWriteHalf>>,
@@ -246,7 +245,7 @@ impl RpcServer {
                             .is_ok()
                     }
                     // Последний отправленный seq: дедупликация replay/live (H1).
-                    let mut last_sent: u64 = 0;
+                    let mut last_sent: u64 = client_last_seq;
                     for ev in replay {
                         last_sent = last_sent.max(ev.seq);
                         if !send_ev(&writer, ev).await {
@@ -295,7 +294,7 @@ impl RpcServer {
                 Response::SessionAttach {
                     messages,
                     agents,
-                    last_seq,
+                    last_seq: client_last_seq,
                 }
             }
             Request::SessionDetach { session_id: _ } => Response::Ok,
@@ -363,9 +362,27 @@ impl RpcServer {
                 agents.append(&mut main_agents);
                 Response::AgentList(agents)
             }
-            Request::UserInputAnswer { .. } => {
-                // В Фазе 8 — заглушка; полная доставка ответа ask_user — Фаза 7.
-                Response::Ok
+            Request::UserInputAnswer {
+                request_id,
+                choice_index,
+                text,
+                ..
+            } => {
+                let answer_str = text
+                    .or_else(|| choice_index.map(|i| i.to_string()))
+                    .unwrap_or_default();
+                if self
+                    .manager
+                    .pending_requests()
+                    .answer_text(&request_id, answer_str)
+                {
+                    Response::Ok
+                } else {
+                    Response::Error {
+                        code: -32000,
+                        message: format!("неизвестный или устаревший request_id '{request_id}'"),
+                    }
+                }
             }
             Request::PermissionAnswer { call_id, allowed } => {
                 // C1: доставить решение в runtime — агент ждёт oneshot в pending-реестре.

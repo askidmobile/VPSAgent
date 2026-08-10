@@ -85,8 +85,6 @@ pub async fn run_agent(mut params: AgentParams) -> Result<()> {
         tools = tools.filter(&keep);
     }
     let tool_schemas = tools.schemas();
-    // Скиллы (FR-040): загружаем реестр, индекс пойдёт в системный промпт.
-    let skills_registry = crate::skills::SkillRegistry::load_defaults();
     let ctx = ToolContext {
         cwd: params.cwd.clone(),
         session_id: params.session_id,
@@ -160,6 +158,7 @@ pub async fn run_agent(mut params: AgentParams) -> Result<()> {
             break 'outer;
         }
 
+        let skills_registry = crate::skills::SkillRegistry::load_defaults();
         let system = match &params.def_prompt {
             Some(p) => p.clone(),
             None => {
@@ -261,6 +260,19 @@ pub async fn run_agent(mut params: AgentParams) -> Result<()> {
         let mut tool_use_blocks: Vec<ContentBlock> = vec![];
         let mut tool_results: Vec<ContentBlock> = vec![];
         for (id, name, input) in tool_calls {
+            // Проверка steering сообщений перед выполнением инструмента:
+            while let Ok(steering_msg) = params.inbox.try_recv() {
+                if !steering_msg.is_empty() {
+                    let user_msg = new_message(
+                        params.session_id,
+                        Some(params.agent_id),
+                        Role::User,
+                        vec![ContentBlock::Text { text: steering_msg }],
+                    );
+                    let _ = params.storage.insert_message(&user_msg).await;
+                    history.push(user_msg);
+                }
+            }
             let decision = params.permissions.check(&name);
             let (output, is_error) = match decision {
                 Decision::Deny(reason) => (reason, true),

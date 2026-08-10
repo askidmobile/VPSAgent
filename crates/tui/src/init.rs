@@ -344,6 +344,8 @@ impl InitState {
                     base_url: p.api.clone().unwrap_or_else(|| default_url(p.id.as_str())),
                     api_key_ref: p.id.clone(),
                     models: self.models.clone(),
+                    max_tokens: None,
+                    thinking_budget: None,
                 }
             }
             Pick::OauthChatGpt | Pick::Custom => ModelEndpoint {
@@ -356,6 +358,8 @@ impl InitState {
                 base_url: self.custom_url.clone(),
                 api_key_ref: self.custom_name.clone(),
                 models: self.models.clone(),
+                max_tokens: None,
+                thinking_budget: None,
             },
         }
     }

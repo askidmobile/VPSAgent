@@ -1,5 +1,7 @@
 # VPSAgent
 
+[Telegram-канал](https://t.me/ArchTeamAI) · [X (Twitter)](https://x.com/askid_mobile)
+
 Агентская CLI-система на **Rust** — собственная реализация возможностей современных
 агентских систем (Codex CLI, Claude Code) с акцентом на серверный сценарий и
 экономию ресурсов.

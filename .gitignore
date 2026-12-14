@@ -10,3 +10,4 @@ Cargo.lock.bak
 # macOS
 .DS_Store
 **/.DS_Store
+.zcode/
